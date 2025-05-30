@@ -54,7 +54,7 @@ export class HomeBoxMCP extends McpAgent {
     this.fetchClient.use(authMiddleware);
 
     // Simple search tool
-    this.server.tool('search', `This allows you to search this instance of HomeBox, the users home asset management. Queries are matched against the name.`, { query: z.string() }, async ({ query }) => {
+    this.server.tool('search', `This allows you to search this instance of HomeBox, the users home asset management. Queries are matched against the name. Make sure to search for singular items, e.g. use set not sets.`, { query: z.string() }, async ({ query }) => {
       const { data, error } = await this.fetchClient.GET('/v1/items', {
 				params: {
 					query: {
