@@ -1,75 +1,102 @@
-import { McpAgent } from "agents/mcp";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
+import { McpAgent } from 'agents/mcp';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type Api from './api';
+import createFetchClient, { Middleware } from 'openapi-fetch';
+import createClient from 'openapi-react-query';
 
 // Define our MCP agent with tools
-export class MyMCP extends McpAgent {
-	server = new McpServer({
-		name: "Authless Calculator",
-		version: "1.0.0",
-	});
+export class HomeBoxMCP extends McpAgent {
+  server = new McpServer({
+    name: 'HomeBox MCP Server',
+    version: '0.0.1',
+  });
+  fetchClient = createFetchClient<Api.paths>({
+    baseUrl: 'https://demo.homebox.software/api/',
+  });
+  accessToken: {
+    token: string;
+    attachmentToken: string;
+  } | null = null;
 
-	async init() {
-		// Simple addition tool
-		this.server.tool(
-			"add",
-			{ a: z.number(), b: z.number() },
-			async ({ a, b }) => ({
-				content: [{ type: "text", text: String(a + b) }],
-			})
-		);
+  async init() {
+    const authMiddleware: Middleware = {
+      onRequest: async ({ request }) => {
+        if (request.url.includes('login')) {
+          return;
+        }
+        if (!this.accessToken) {
+          const { data, error } = await this.fetchClient.POST(
+            '/v1/users/login',
+            {
+              body: {
+                username: 'demo@example.com',
+                password: 'demo',
+              },
+            }
+          );
 
-		// Calculator tool with multiple operations
-		this.server.tool(
-			"calculate",
-			{
-				operation: z.enum(["add", "subtract", "multiply", "divide"]),
-				a: z.number(),
-				b: z.number(),
-			},
-			async ({ operation, a, b }) => {
-				let result: number;
-				switch (operation) {
-					case "add":
-						result = a + b;
-						break;
-					case "subtract":
-						result = a - b;
-						break;
-					case "multiply":
-						result = a * b;
-						break;
-					case "divide":
-						if (b === 0)
-							return {
-								content: [
-									{
-										type: "text",
-										text: "Error: Cannot divide by zero",
-									},
-								],
-							};
-						result = a / b;
-						break;
+          if (error || !data || !data.token || !data.attachmentToken) {
+            throw new Error('Failed to login!');
+          }
+
+          this.accessToken = {
+            token: data.token,
+            attachmentToken: data.attachmentToken,
+          };
+        }
+
+        request.headers.set('Authorization', `${this.accessToken.token}`);
+
+        return request;
+      },
+    };
+    this.fetchClient.use(authMiddleware);
+
+    // Simple search tool
+    this.server.tool('search', { query: z.string() }, async ({ query }) => {
+      const { data, error } = await this.fetchClient.GET('/v1/items', {
+				params: {
+					query: {
+						q: query,
+					}
 				}
-				return { content: [{ type: "text", text: String(result) }] };
+			});
+			
+			console.log(data, error);
+
+			if (error || !data || !data.items) {
+				return { content: [{ type: 'text', text: 'Error fetching data' }] };
 			}
-		);
-	}
+
+			const items = data.items.map((item) => {
+				return {
+					id: item.id,
+					name: item.name,
+					description: item.description,
+					location: item.location,
+				};
+			});
+
+      return {
+        content: [{ type: 'text', text: JSON.stringify(items, null, 2) }],
+      };
+    });
+  }
 }
 
 export default {
-	fetch(request: Request, env: Env, ctx: ExecutionContext) {
-		const url = new URL(request.url);
+  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const url = new URL(request.url);
 
-		if (url.pathname === "/sse" || url.pathname === "/sse/message") {
-			return MyMCP.serveSSE("/sse").fetch(request, env, ctx);
-		}
+    if (url.pathname === '/sse' || url.pathname === '/sse/message') {
+      return HomeBoxMCP.serveSSE('/sse').fetch(request, env, ctx);
+    }
 
-		if (url.pathname === "/mcp") {
-			return MyMCP.serve("/mcp").fetch(request, env, ctx);
-		}
+    if (url.pathname === '/mcp') {
+      return HomeBoxMCP.serve('/mcp').fetch(request, env, ctx);
+    }
 
-		return new Response("Not found", { status: 404 });
-	},
+    return new Response('Not found', { status: 404 });
+  },
 };
