@@ -13,7 +13,7 @@
     "api": "pnpx openapi-typescript https://converter.swagger.io/api/convert?url=https://raw.githubusercontent.com/sysadminsmedia/homebox/main/docs/en/api/openapi-2.0.json -o ./src/api.d.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@modelcontextprotocol/sdk": "^1.25.2",
     "agents": "^0.0.93",
     "zod": "^3.25.28",
     "openapi-fetch": "^0.12.2",
